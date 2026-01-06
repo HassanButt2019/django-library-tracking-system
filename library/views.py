@@ -1,5 +1,5 @@
 from rest_framework import viewsets, status
-from rest_framework.response import Response
+from rest_framework.response import Response 
 from .models import Author, Book, Member, Loan
 from .serializers import AuthorSerializer, BookSerializer, MemberSerializer, LoanSerializer
 from rest_framework.decorators import action
@@ -11,7 +11,7 @@ class AuthorViewSet(viewsets.ModelViewSet):
     serializer_class = AuthorSerializer
 
 class BookViewSet(viewsets.ModelViewSet):
-    queryset = Book.objects.all()
+    queryset = Book.objects.select_related("author").all()
     serializer_class = BookSerializer
 
     @action(detail=True, methods=['post'])
@@ -52,3 +52,26 @@ class MemberViewSet(viewsets.ModelViewSet):
 class LoanViewSet(viewsets.ModelViewSet):
     queryset = Loan.objects.all()
     serializer_class = LoanSerializer
+    @action(detail=True, methods=['post'])
+    def extend_due_date(self, request, pk=None):
+        loan = self.get_object()
+        updated_due_date = request.data.get("additional_days")
+
+        if not updated_due_date:
+            return Response({ "error":"Due date is empty",}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not isinstance(updated_due_date) or updated_due_date <= 0:
+            return Response({ "error":"Due date must be positive integer",}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not loan.due_date < timezone.now().date():
+            return Response({ "error":"Due date passed",}, status=status.HTTP_400_BAD_REQUEST)
+        
+        if loan.is_returned:
+            return Response({ "error":"Cannot extend the due date for the book which is already returned",}, status=status.HTTP_400_BAD_REQUEST)
+        loan.due_date += timezone.timedelta(days=updated_due_date)
+        loan.save()
+
+        return Response({ "response":"Successfully updated the due date",}, status=status.HTTP_200_OK)
+
+
+
